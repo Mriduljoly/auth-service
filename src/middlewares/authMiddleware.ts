@@ -1,7 +1,7 @@
 import type{ Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
-const JWT_SECRET = "your_secret_key";
+const JWT_SECRET = process.env.JWT_SECRET as string;
 
 export const authMiddleware = (
   req: Request,

@@ -1,9 +1,11 @@
 import type { Request, Response } from "express";
 import bcrypt from "bcrypt";
 import { v4 as uuidv4 } from "uuid";
+import { ZodError } from "zod";
 import { PrismaClient } from "@prisma/client";
 import { generateToken } from "../utils/jwt.js";
-
+import { createUser, findUserByEmail } from "../services/authService.js";
+import { registerSchema, loginSchema } from "../validators/authValidator.js";
 const prisma = new PrismaClient();
 
 interface User {
@@ -18,7 +20,9 @@ const users: User[] = [];
 
 export const register = async (req: Request, res: Response) => {
   try {
-    const { name, email, password } = req.body;
+    const validatedData = registerSchema.parse(req.body);
+    console.log("validatedData", validatedData);
+    const { name, email, password } = validatedData;
 
     // 1. Validate input
     if (!name || !email || !password) {
@@ -42,28 +46,23 @@ export const register = async (req: Request, res: Response) => {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // 4. Insert user into database
-    const user = await prisma.user.create({
-      data: {
-        name,
-        email,
-        password: hashedPassword
-      }
-    });
+    const user = await createUser(name, email, hashedPassword);
 
 
     console.log("user", user);
     // 5. Send response
     return res.status(201).json({
       message: "User registered successfully",
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email
-      }
+      user: user 
     });
 
-  } catch (error) {
-    console.error(error);
+  } catch (error: any) {
+  if (error instanceof ZodError) {
+    return res.status(400).json({
+      message: "Validation failed",
+      errors: error.issues,
+    });
+  }
 
     return res.status(500).json({
       message: "Internal server error"
@@ -75,7 +74,9 @@ export const register = async (req: Request, res: Response) => {
 
 export const login = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
+    const validatedData = loginSchema.parse(req.body);
+    console.log("validatedData", validatedData);
+    const { email, password } = validatedData;
 
     // 1. Validate
     if (!email || !password) {
@@ -85,10 +86,8 @@ export const login = async (req: Request, res: Response) => {
     }
 
     // 2. Find user
-    const user = await prisma.user.findUnique({
-      where: { email },
-    });
-
+    const user = await findUserByEmail(email);
+    console.log("user", user);
     if (!user) {
       return res.status(404).json({
         message: "User not found",
@@ -96,6 +95,7 @@ export const login = async (req: Request, res: Response) => {
     }
 
     // 3. Compare password
+    const hashedPassword = await bcrypt.hash(password, 10);
     const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {

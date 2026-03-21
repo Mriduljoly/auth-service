@@ -12,3 +12,9 @@ export const createUser = async (name: string, email: string, password: string) 
     },
   });
 };
+
+export const findUserByEmail = async (email: string) => {
+  return prisma.user.findUnique({
+    where: { email },
+  });
+};
